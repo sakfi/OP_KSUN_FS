@@ -365,7 +365,7 @@ runs:
         fi
 
         # Check if required packages are already installed to avoid unnecessary apt calls
-        REQUIRED_PKGS=(libelf-dev libdwarf-dev libdw-dev dwarves binutils-dev build-essential bc bison flex pkg-config dos2unix)
+        REQUIRED_PKGS=(libelf-dev libdwarf-dev libdw-dev dwarves binutils-dev build-essential bc bison flex pkg-config dos2unix cpio)
         MISSING_PKGS=()
         for pkg in "${REQUIRED_PKGS[@]}"; do
           if ! dpkg -s "$pkg" >/dev/null 2>&1; then
@@ -2244,6 +2244,13 @@ runs:
         
         cd "$COMMON_KERNEL_FOLDER"
         : > "$COMMON_KERNEL_FOLDER/.scmversion"
+
+        # Ensure tools/build/cpio exists for MTK kernels (e.g. OP-N6/N6X gen_kheaders.sh)
+        if [ ! -x "$COMMON_KERNEL_FOLDER/tools/build/cpio" ] && command -v cpio >/dev/null 2>&1; then
+          mkdir -p "$COMMON_KERNEL_FOLDER/tools/build"
+          ln -sf "$(command -v cpio)" "$COMMON_KERNEL_FOLDER/tools/build/cpio"
+          echo "✅ Symlinked system cpio -> $COMMON_KERNEL_FOLDER/tools/build/cpio"
+        fi
         
         export PYTHONWARNINGS="${PYTHONWARNINGS}"
         
