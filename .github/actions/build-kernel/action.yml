@@ -1585,7 +1585,15 @@ runs:
         case "$OP_BRANCH" in
           wild/sm8850|wild/sm8845)
             echo "Applying BBG efisp abl whitelist patch"
-            patch -p1 < "$KERNEL_PATCHES_FOLDER/common/bbg/0001-Enable-abl-and-efisp-flashing-for-efisp-exploit-devices.patch"
+            BBG_EFISP_PATCH="$KERNEL_PATCHES_FOLDER/common/bbg/0001-Enable-abl-and-efisp-flashing-for-efisp-exploit-devices.patch"
+            if [ -f "$BBG_EFISP_PATCH" ]; then
+              if patch --dry-run --forward --batch -p1 -F 3 < "$BBG_EFISP_PATCH" >/dev/null 2>&1; then
+                patch --forward --batch --no-backup-if-mismatch -p1 -F 3 < "$BBG_EFISP_PATCH"
+                echo "✅ BBG efisp abl whitelist patch applied"
+              else
+                echo "::warning::BBG efisp abl whitelist patch conflicts with upstream Baseband-guard; skipping to keep build clean."
+              fi
+            fi
           ;;
         esac
         
