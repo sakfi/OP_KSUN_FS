@@ -1,5 +1,13 @@
 name: 🚀 Cache Warmer
 
+permissions:
+  contents: write
+  actions: write
+
+concurrency:
+  group: cache-warmer-${{ github.ref }}
+  cancel-in-progress: true
+
 on:
   schedule:
     - cron: '0 0 * * *' # Run daily at midnight
@@ -128,13 +136,13 @@ jobs:
           sudo DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
             git curl ca-certificates build-essential clang lld flex bison \
             libelf-dev libssl-dev libncurses-dev zlib1g-dev liblz4-tool \
-            libxml2-utils rsync unzip dwarves file python3 ccache jq bc dos2unix kmod libdw-dev elfutils pigz
+            libxml2-utils rsync unzip dwarves file python3 ccache jq bc dos2unix kmod libdw-dev elfutils pigz cpio
           sudo apt-get clean
           echo "✅ Dependencies installed"
           echo "::endgroup::"
 
       - name: Get prebuilt ccache (downloaded once by prepare_ccache)
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           name: ccache-binary
           path: ccache-dl
@@ -169,6 +177,7 @@ jobs:
             SETTINGS=(
               "CCACHE_DIR=$CACHE_DIR"
               "LDCACHE_DIR=$LDCACHE_DIR"
+              "CCACHE_LOGFILE=$CCACHE_LOG"
               "CCACHE_MAXSIZE=12G"
               "CCACHE_COMPILERCHECK=content"
               "CCACHE_BASEDIR=${GITHUB_WORKSPACE}"
