@@ -2699,11 +2699,14 @@ runs:
         cd "$COMMON_KERNEL_FOLDER"
         : > "$COMMON_KERNEL_FOLDER/.scmversion"
 
-        # Ensure tools/build/cpio exists for MTK kernels (e.g. OP-N6/N6X gen_kheaders.sh)
-        if [ ! -x "$COMMON_KERNEL_FOLDER/tools/build/cpio" ] && command -v cpio >/dev/null 2>&1; then
-          mkdir -p "$COMMON_KERNEL_FOLDER/tools/build"
-          ln -sf "$(command -v cpio)" "$COMMON_KERNEL_FOLDER/tools/build/cpio"
-          echo "✅ Symlinked system cpio -> $COMMON_KERNEL_FOLDER/tools/build/cpio"
+        # Ensure tools/build/cpio exists in all relative roots for MTK kernels (OP-N6/N6X gen_kheaders.sh)
+        if command -v cpio >/dev/null 2>&1; then
+          SYS_CPIO="$(command -v cpio)"
+          for cpio_root in "$CONFIG_FOLDER" "$COMMON_KERNEL_FOLDER" "$KERNEL_PLATFORM_FOLDER"; do
+            mkdir -p "$cpio_root/tools/build"
+            ln -sf "$SYS_CPIO" "$cpio_root/tools/build/cpio"
+          done
+          echo "✅ Symlinked $SYS_CPIO -> tools/build/cpio (config, common, kernel_platform)"
         fi
         
         export PYTHONWARNINGS="${PYTHONWARNINGS}"
