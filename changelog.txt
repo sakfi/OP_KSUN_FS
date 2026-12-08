@@ -1,1 +1,4 @@
-• Updated KSUN version to 33758.
+• Updated KSUN version to 33760.
+• Fixed OP-N6, OP-N6X & OP-N6-5.15.180 (mt6835) builds: removed dead CodeLinaro build-tools manifest entry and symlinked system cpio into tools/build/cpio across all build roots for gen_kheaders.sh.
+• Fixed sm8850/sm8845 (OP15 / OP15r / OP15T / OP-ACE-6T / OP-PAD-3-PRO / OP-PAD-4) builds: dry-run guarded the Baseband Guard efisp/abl patch against upstream blkdev_helper.c changes.
+• Fixed daily Cache Warmer workflow: exported CCACHE_LOGFILE, guarded ccache log copy, added write permissions & concurrency control, and updated to actions/download-artifact@v8.
