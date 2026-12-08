@@ -2548,7 +2548,9 @@ runs:
         # Remove empty layout subdirectories
         find "$CCACHE_DIR" -type d -empty -delete
 
-        cp "${{ env.CCACHE_LOGFILE }}" "$CCACHE_DIR"
+        if [ -n "${CCACHE_LOGFILE:-}" ] && [ -f "${CCACHE_LOGFILE:-}" ]; then
+          cp "${CCACHE_LOGFILE}" "$CCACHE_DIR"
+        fi
         
         if [ "${{ inputs.debug }}" == "true" ]; then
           if [ -f "${{ env.CCACHE_LOGFILE }}" ]; then
