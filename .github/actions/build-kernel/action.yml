@@ -535,6 +535,9 @@ runs:
         fi
         
         BRANCH_VALUE="${BRANCH_LINE#*=}"
+        BRANCH_VALUE="${BRANCH_VALUE//\"/}"
+        BRANCH_VALUE="${BRANCH_VALUE//\'/}"
+        BRANCH_VALUE="${BRANCH_VALUE//$'\r'/}"
         ANDROID_VERSION="${BRANCH_VALUE%-*}"
         
         if [ -z "$ANDROID_VERSION" ]; then
