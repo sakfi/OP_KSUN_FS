@@ -1308,6 +1308,23 @@ jobs:
           ### This Release
           EOF
           
+          # Automatically sync the first line of changelog.txt with the built KSU/KSUN version
+          KSU_VER_LINE=""
+          if [ -n "$ksu_ver_global" ] && [ "$ksu_ver_global" != "unknown" ]; then
+            KSU_VER_LINE="• Updated ${ksu_type} version to ${ksu_ver_global}."
+            tmp_changelog=$(mktemp)
+            echo "$KSU_VER_LINE" > "$tmp_changelog"
+            if [ -f "changelog.txt" ] && [ -s "changelog.txt" ]; then
+              grep -vE '^• Updated KSU(N)? version to ' changelog.txt >> "$tmp_changelog" || true
+            fi
+            mv "$tmp_changelog" changelog.txt
+            if ! git diff --quiet changelog.txt 2>/dev/null; then
+              git add changelog.txt
+              git commit -m "chore(changelog): update ${ksu_type} version to ${ksu_ver_global} [skip ci]" || true
+              git push origin "HEAD:${{ github.ref_name }}" || true
+            fi
+          fi
+
           if [ -f "changelog.txt" ] && [ -s "changelog.txt" ]; then
             echo '```text' >> release_notes.md
             cat changelog.txt >> release_notes.md
@@ -1315,11 +1332,13 @@ jobs:
             echo '```' >> release_notes.md
           elif [ -n "${{ inputs.custom_changelog }}" ]; then
             echo '```text' >> release_notes.md
+            [ -n "$KSU_VER_LINE" ] && echo "$KSU_VER_LINE" >> release_notes.md
             echo "${{ inputs.custom_changelog }}" >> release_notes.md
             echo '```' >> release_notes.md
           else
             PREV_TAG=$(gh api repos/$REPO_OWNER/$REPO_NAME/tags --jq '.[0].name' 2>/dev/null || true)
             echo '```text' >> release_notes.md
+            [ -n "$KSU_VER_LINE" ] && echo "$KSU_VER_LINE" >> release_notes.md
             if [ -n "$PREV_TAG" ]; then
               git log "$PREV_TAG..HEAD" --oneline --pretty=format:"- %s (%h)" >> release_notes.md
             else
