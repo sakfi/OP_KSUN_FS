@@ -1,1 +1,9 @@
-• Updated KSUN version to 33766.
+• Added USB-ADB Gate support (automatic ADB debugging switching based on USB wire state).
+• Added ADIOS I/O scheduler support (use /data/adb/boot-completed.d/force-adios.sh if OnePlus init.rc overrides it back to bfq at boot).
+• Added Oplus PLC bypass charging support for compatible A15/A16 (5.10–5.15) devices.
+• Added Sultan kernel optimizations (schedutil, fair, cpufreq_force_schedutil, RCU unbound, and kernfs stack-buffer).
+• Added OnePlus 16 (A17 / android17-6.18) device support and updated OnePlus 15 (A16) Rust toolchain revision.
+• Added ABI CRC deviation checks against GKI/previous builds, removed ABI-breaking CONFIG_BPF_STREAM_PARSER, and fixed sm8750 6.6 __counted_by__ GKI CRC parity.
+• Added Droidspaces fixes (anon_dev order, mqueue/devtmpfs) for cleaner container integrity.
+• Improved CI/CD reliability: rate-limit-safe kernel source sync, fail-soft atomic ccache restore/save, scripts/config defconfig handling, loud patch assertions, ABI symvers archive upload, and updated Release Notes feature flags.
+• Maintained Clean GKI + KernelSU-Next built-in + modular SUSFS LKM architecture (no in-tree SUSFS or Nomount patches).
