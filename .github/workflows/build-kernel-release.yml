@@ -74,6 +74,7 @@ on:
           - OP15
           - OP15r
           - OP15T
+          - OP16
           - OP-TURBO-6
           - OP-TURBO-6V
           - OP-TURBO-6X
@@ -87,9 +88,11 @@ on:
           - A14
           - A15
           - A16
+          - A17
           - A14+A15
           - A15+A16
           - A14+A16
+          - A16+A17
         default: All
       kernel_version_filter:
         description: 'Select the Kernel Version to build'
@@ -102,6 +105,7 @@ on:
           - android14-6.1
           - android15-6.6
           - android16-6.12
+          - android17-6.18
         default: All
       ksu_options:
         description: 'Enter KernelSU build json'
@@ -211,6 +215,7 @@ jobs:
       matrix_A14: ${{ steps.set-matrix.outputs.matrix_A14 }}
       matrix_A15: ${{ steps.set-matrix.outputs.matrix_A15 }}
       matrix_A16: ${{ steps.set-matrix.outputs.matrix_A16 }}
+      matrix_A17: ${{ steps.set-matrix.outputs.matrix_A17 }}
       device_count: ${{ steps.set-matrix.outputs.count }}
       active_gki_keys: ${{ steps.set-matrix.outputs.active_gki_keys }}
       susfs_hash_android12_5_10: ${{ steps.set-matrix.outputs.susfs_hash_android12_5_10 }}
@@ -218,6 +223,7 @@ jobs:
       susfs_hash_android14_6_1:  ${{ steps.set-matrix.outputs.susfs_hash_android14_6_1 }}
       susfs_hash_android15_6_6:  ${{ steps.set-matrix.outputs.susfs_hash_android15_6_6 }}
       susfs_hash_android16_6_12: ${{ steps.set-matrix.outputs.susfs_hash_android16_6_12 }}
+      susfs_hash_android17_6_18: ${{ steps.set-matrix.outputs.susfs_hash_android17_6_18 }}
       ksu_resolved_hash:    ${{ steps.set-matrix.outputs.ksu_resolved_hash }}
       ksu_options_normalized: ${{ steps.set-matrix.outputs.ksu_options_normalized }}
       susfs_base_version: ${{ steps.set-matrix.outputs.susfs_base_version }}
@@ -288,6 +294,9 @@ jobs:
             "A16")
               android_jq_filter=" | map(select(.os_version == \"A16\"))"
               ;;
+            "A17")
+              android_jq_filter=" | map(select(.os_version == \"A17\"))"
+              ;;
             "A14+A15" | "A15+A14")
               android_jq_filter=" | map(select(.os_version == \"A14\" or .os_version == \"A15\"))"
               ;;
@@ -296,6 +305,9 @@ jobs:
               ;;
             "A14+A16" | "A16+A14")
               android_jq_filter=" | map(select(.os_version == \"A14\" or .os_version == \"A16\"))"
+              ;;
+            "A16+A17" | "A17+A16")
+              android_jq_filter=" | map(select(.os_version == \"A16\" or .os_version == \"A17\"))"
               ;;
             *)
               echo "::warning::Unknown Android version filter '$android_input'."
@@ -415,6 +427,7 @@ jobs:
           echo "susfs_hash_android14_6_1=LKM"   >> "$GITHUB_OUTPUT"
           echo "susfs_hash_android15_6_6=LKM"   >> "$GITHUB_OUTPUT"
           echo "susfs_hash_android16_6_12=LKM" >> "$GITHUB_OUTPUT"
+          echo "susfs_hash_android17_6_18=LKM" >> "$GITHUB_OUTPUT"
           if [ "${{ inputs.make_release }}" = "true" ]; then
             REL_TAG=$(curl -sSL https://api.github.com/repos/KernelSU-Next/KernelSU-Next/releases/latest 2>/dev/null | jq -r '.tag_name // empty' || true)
             if [ -z "$REL_TAG" ] || [ "$REL_TAG" = "null" ]; then
@@ -435,10 +448,12 @@ jobs:
           ')
           
           # Split matrix by OOS version for better parallelism
+          matrix_A17=$(echo "$merged_matrix" | jq -c 'map(select(.os_version == "A17")) | {include: .}')
           matrix_A16=$(echo "$merged_matrix" | jq -c 'map(select(.os_version == "A16")) | {include: .}')
           matrix_A15=$(echo "$merged_matrix" | jq -c 'map(select(.os_version == "A15")) | {include: .}')
           matrix_A14=$(echo "$merged_matrix" | jq -c 'map(select(.os_version == "A14")) | {include: .}')
           
+          echo "matrix_A17=$matrix_A17" >> "$GITHUB_OUTPUT"
           echo "matrix_A16=$matrix_A16" >> "$GITHUB_OUTPUT"
           echo "matrix_A15=$matrix_A15" >> "$GITHUB_OUTPUT"
           echo "matrix_A14=$matrix_A14" >> "$GITHUB_OUTPUT"
@@ -517,6 +532,7 @@ jobs:
             ["android14-6.1"]="${{ steps.set-matrix.outputs.susfs_hash_android14_6_1 }}"
             ["android15-6.6"]="${{ steps.set-matrix.outputs.susfs_hash_android15_6_6 }}"
             ["android16-6.12"]="${{ steps.set-matrix.outputs.susfs_hash_android16_6_12 }}"
+            ["android17-6.18"]="${{ steps.set-matrix.outputs.susfs_hash_android17_6_18 }}"
           )
           
           # Iterate only on the GKI versions present in this run
@@ -586,6 +602,67 @@ jobs:
           path: ccache
           retention-days: 1
           if-no-files-found: warn
+
+  build-A17:
+    name: build-A17 (${{ matrix.model }}, ${{ matrix.ksu_type }})
+    needs: [set-op-model, prepare_ccache, mirror_toolchain]
+    if: |
+      !cancelled() &&
+      needs.set-op-model.result == 'success' &&
+      (needs.mirror_toolchain.result == 'success' || needs.mirror_toolchain.result == 'skipped') &&
+      inputs.workflow_mode == 'Build & Release' &&
+      fromJSON(needs.set-op-model.outputs.matrix_A17).include[0] != null
+    runs-on: ubuntu-24.04
+    env:
+      CCACHE_DIR: ${{ github.workspace }}/.ccache
+      LDCACHE_DIR: ${{ github.workspace }}/.ld_cache
+      CCACHE_LOGFILE: ${{ github.workspace }}/ccache.log
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.set-op-model.outputs.matrix_A17) }}
+    timeout-minutes: 180
+    steps:
+      - name: 📥 Checkout Code
+        uses: actions/checkout@v6
+      - name: Get prebuilt ccache (downloaded once by prepare_ccache)
+        uses: actions/download-artifact@v8
+        with:
+          name: ccache-binary
+          path: ccache-dl
+        continue-on-error: true
+      - name: 🛠️ Set up ccache
+        run: |
+          if [ -f ccache-dl/ccache ]; then
+            sudo cp ccache-dl/ccache /usr/local/bin/
+            sudo chmod +x /usr/local/bin/ccache
+            ccache --version
+          elif command -v ccache >/dev/null 2>&1; then
+            echo "ccache already present on runner."
+            ccache --version
+          else
+            echo "::warning::ccache binary not found from artifact. Falling back to apt ccache."
+            if ! grep -q "1.1.1.1" /etc/resolv.conf 2>/dev/null; then
+              sudo sed -i '1inameserver 1.1.1.1\nnameserver 8.8.8.8' /etc/resolv.conf 2>/dev/null || true
+            fi
+            sudo sed -i 's|azure\.archive\.ubuntu\.com|archive.ubuntu.com|g' /etc/apt/sources.list /etc/apt/sources.list.d/*.sources 2>/dev/null || true
+            sudo apt-get -o Acquire::Retries=5 update -qq
+            sudo DEBIAN_FRONTEND=noninteractive apt-get -o Acquire::Retries=5 install -y --no-install-recommends ccache
+            ccache --version
+          fi
+      - name: 🔨 Build Kernel
+        uses: ./.github/actions/build-kernel
+        with:
+          op_config_json: ${{ toJSON(matrix) }}
+          ksu_type: ${{ matrix.ksu_type }}
+          ksu_branch_or_hash: ${{ matrix.ksu_resolved_hash }}
+          susfs_commit_hash_or_branch: ${{ matrix.susfs_resolved_hash }}
+          optimize_level: ${{ inputs.optimize_level }}
+          mlgo: ${{ inputs.mlgo }}
+          build_timestamp: ${{ inputs.build_timestamp }}
+          clean: ${{ inputs.clean_build }}
+          debug: ${{ inputs.debug }}
+          github_token: ${{ secrets.GITHUB_TOKEN }}
+          ksu_mode: ${{ inputs.ksu_mode }}
 
   build-A16:
     name: build-A16 (${{ matrix.model }}, ${{ matrix.ksu_type }})
@@ -771,7 +848,7 @@ jobs:
           ksu_mode: ${{ inputs.ksu_mode }}
 
   trigger-release:
-    needs: [set-op-model, build-A16, build-A15, build-A14]
+    needs: [set-op-model, build-A17, build-A16, build-A15, build-A14]
     runs-on: ubuntu-24.04
     if: ${{ always() && inputs.make_release && !cancelled() && (inputs.workflow_mode == 'Release Only' || !failure()) }}
     environment: ${{ (github.ref_name == 'main' || github.ref_name == 'Beta-2' || github.ref_name == 'testing') && 'Production-Release' || '' }}
@@ -946,24 +1023,24 @@ jobs:
           PYEOF
 
       - name: Download KSUN Manager
-        uses: nullptr-t-oss/composite_actions/fetch_ksu_manager@main
+        uses: nullptr-t-oss/composite_actions/fetch_ksu_manager@f3dc3e69c6a9f734ddf800224bb7396af3f3771d
         if: ${{ fromJSON(needs.set-op-model.outputs.ksu_options_normalized)[0].type == 'KSUN' }}
         continue-on-error: true
         with:
           ksu-type: ksun
           dist-dir: ./downloaded-artifacts
           commit-hash: ${{ needs.set-op-model.outputs.ksu_resolved_hash }}
-          github-token: ${{ secrets.GITHUB_TOKEN }}
+          github-token: ${{ env.GH_TOKEN }}
 
       - name: Download KSU Manager
-        uses: nullptr-t-oss/composite_actions/fetch_ksu_manager@main
+        uses: nullptr-t-oss/composite_actions/fetch_ksu_manager@f3dc3e69c6a9f734ddf800224bb7396af3f3771d
         if: ${{ fromJSON(needs.set-op-model.outputs.ksu_options_normalized)[0].type == 'KSU' }}
         continue-on-error: true
         with:
           ksu-type: ksu
           dist-dir: ./downloaded-artifacts
           commit-hash: ${{ needs.set-op-model.outputs.ksu_resolved_hash }}
-          github-token: ${{ secrets.GITHUB_TOKEN }}
+          github-token: ${{ env.GH_TOKEN }}
 
       - name: 📋 List Downloaded Artifacts
         run: |
@@ -1026,6 +1103,7 @@ jobs:
             ["android14-6.1"]="${{ needs.set-op-model.outputs.susfs_hash_android14_6_1 }}"
             ["android15-6.6"]="${{ needs.set-op-model.outputs.susfs_hash_android15_6_6 }}"
             ["android16-6.12"]="${{ needs.set-op-model.outputs.susfs_hash_android16_6_12 }}"
+            ["android17-6.18"]="${{ needs.set-op-model.outputs.susfs_hash_android17_6_18 }}"
           )
           
           # List of GKI versions present in this run
@@ -1080,22 +1158,16 @@ jobs:
             feature_flags=$(echo "$JSON_BUILD_DATA" | jq -r --arg MODEL "$model" --arg ORIG_MODEL "$possible_orig_model" --arg OS "$os_ver" '
               ([ .[] | select(.model == $ORIG_MODEL and .os_version == $OS) ][0]) //
               ([ .[] | select(.model == $MODEL      and .os_version == $OS) ][0]) |
-              "\(.hmbird // false)\t\(.susfs // false)\t\(.bbr // false)\t\(.bbg // false)\t\(.ttl // false)\t\(.ip_set // false)\t\(.unicode // false)\t\(.ds // false)\t\(.ntsync // false)\t\(.sdp900ma // false)"
+              "\(.hmbird // false)\t\(.susfs // false)\t\(.bbr // false)\t\(.bbr3 // false)\t\(.bbg // false)\t\(.ttl // false)\t\(.ip_set // false)\t\(.unicode // false)\t\(.ds // false)\t\(.ntsync // false)\t\(.sdp900ma // false)\t\(.plc // false)\t\(.usbadb_gate // false)\t\(.adios // false)"
             ' | head -n 1)
             
             features=()
             if [[ -n "$feature_flags" ]]; then
-              IFS=$'\t' read -r hmbird susfs bbr bbg ttl ip_set unicode ds ntsync sdp900ma <<< "$feature_flags"
+              IFS=$'\t' read -r hmbird susfs bbr bbr3 bbg ttl ip_set unicode ds ntsync sdp900ma plc usbadb_gate adios <<< "$feature_flags"
               [[ "$hmbird" == "true" ]] && features+=("🐦 HMBIRD")
               features+=("ඞ SusFS (LKM)")
               if [[ "$bbr" == "true" ]]; then
-                # Show BBRv3 when bbr3 flag is true, otherwise BBR
-                bbr3_flag=$(echo "$JSON_BUILD_DATA" | jq -r --arg MODEL "$model" --arg ORIG_MODEL "$possible_orig_model" --arg OS "$os_ver" '
-                  ([ .[] | select(.model == $ORIG_MODEL and .os_version == $OS) ][0]) //
-                  ([ .[] | select(.model == $MODEL      and .os_version == $OS) ][0]) |
-                  .bbr3 // false
-                ' | head -n 1)
-                if [[ "$bbr3_flag" == "true" ]]; then
+                if [[ "$bbr3" == "true" ]]; then
                   features+=("🚀 BBRv3")
                 else
                   features+=("🚀 BBR")
@@ -1108,6 +1180,9 @@ jobs:
               [[ "$ds" == "true" ]] && features+=("💻 Droidspaces")
               [[ "$ntsync" == "true" ]] && features+=("🔃 NTSync")
               [[ "$sdp900ma" == "true" ]] && features+=("🔌 Faster SDP Charging")
+              [[ "$plc" == "true" ]] && features+=("🔌 Oplus PLC Support")
+              [[ "$usbadb_gate" == "true" ]] && features+=("🔌 USB-ADB Gate")
+              [[ "$adios" == "true" ]] && features+=("🧭 ADIOS I/O Scheduler")
             fi
             
             features_str=$(IFS=' '; echo "${features[*]:-N/A}")
@@ -1168,6 +1243,17 @@ jobs:
           | 🔋 **Battery** | Multi-patch suite for power efficiency and wakelock reduction |
           | 🛂 **WireGuard** | Fast, modern, and secure kernel-level VPN |
           | 🔌 **Faster SDP Charging** | Allow 900mA instead of 500mA on USB SDP data ports |
+          | 🔌 **Oplus PLC Support** | Bypass charging support on compatible A15/A16 5.10–5.15 kernels |
+          | 🔐 **USB-ADB Gate** | Auto ADB debugging switching based on USB wire state |
+          | 🧭 **ADIOS I/O Scheduler** | Adaptive Deadline I/O Scheduler (see boot script note below) |
+          
+          > **ℹ️ ADIOS Note:** OnePlus `init.rc` may override the I/O scheduler back to `bfq` at boot. To force `adios` on all block devices at boot, add `/data/adb/boot-completed.d/force-adios.sh`:
+          > ```sh
+          > #!/system/bin/sh
+          > for q in /sys/block/*/queue/scheduler; do
+          >   grep -qw adios "$q" && echo adios > "$q"
+          > done
+          > ```
           
           <br>
           
@@ -1222,6 +1308,23 @@ jobs:
           ### This Release
           EOF
           
+          # Automatically sync the first line of changelog.txt with the built KSU/KSUN version
+          KSU_VER_LINE=""
+          if [ -n "$ksu_ver_global" ] && [ "$ksu_ver_global" != "unknown" ]; then
+            KSU_VER_LINE="• Updated ${ksu_type} version to ${ksu_ver_global}."
+            tmp_changelog=$(mktemp)
+            echo "$KSU_VER_LINE" > "$tmp_changelog"
+            if [ -f "changelog.txt" ] && [ -s "changelog.txt" ]; then
+              grep -vE '^• Updated KSU(N)? version to ' changelog.txt >> "$tmp_changelog" || true
+            fi
+            mv "$tmp_changelog" changelog.txt
+            if ! git diff --quiet changelog.txt 2>/dev/null; then
+              git add changelog.txt
+              git commit -m "chore(changelog): update ${ksu_type} version to ${ksu_ver_global} [skip ci]" || true
+              git push origin "HEAD:${{ github.ref_name }}" || true
+            fi
+          fi
+
           if [ -f "changelog.txt" ] && [ -s "changelog.txt" ]; then
             echo '```text' >> release_notes.md
             cat changelog.txt >> release_notes.md
@@ -1229,11 +1332,13 @@ jobs:
             echo '```' >> release_notes.md
           elif [ -n "${{ inputs.custom_changelog }}" ]; then
             echo '```text' >> release_notes.md
+            [ -n "$KSU_VER_LINE" ] && echo "$KSU_VER_LINE" >> release_notes.md
             echo "${{ inputs.custom_changelog }}" >> release_notes.md
             echo '```' >> release_notes.md
           else
             PREV_TAG=$(gh api repos/$REPO_OWNER/$REPO_NAME/tags --jq '.[0].name' 2>/dev/null || true)
             echo '```text' >> release_notes.md
+            [ -n "$KSU_VER_LINE" ] && echo "$KSU_VER_LINE" >> release_notes.md
             if [ -n "$PREV_TAG" ]; then
               git log "$PREV_TAG..HEAD" --oneline --pretty=format:"- %s (%h)" >> release_notes.md
             else
@@ -1312,6 +1417,32 @@ jobs:
               gh release upload "$NEW_TAG" "$file" --clobber
             fi
           done
+
+      - name: 📤 Upload ABI symvers archive
+        shell: bash
+        run: |
+          set -uo pipefail
+          shopt -s nullglob
+          abi_tars=()
+          for t in ./downloaded-artifacts/abi-*.tar.gz; do
+            case "$(basename "$t")" in
+              abi-prev-symvers.tar.gz) continue ;;
+            esac
+            abi_tars+=("$t")
+          done
+          if [ ${#abi_tars[@]} -eq 0 ]; then
+            echo "::warning::No per-device ABI symvers artifacts found; skipping abi-symvers.tar.gz upload"
+            exit 0
+          fi
+          mkdir -p abi-pack
+          for t in "${abi_tars[@]}"; do
+            entry=$(basename "$t" .tar.gz)
+            mkdir -p "abi-pack/$entry"
+            tar -xzf "$t" -C "abi-pack/$entry" || echo "::warning::Failed to unpack $t"
+          done
+          tar -czf abi-symvers.tar.gz -C abi-pack .
+          echo "Uploading abi-symvers.tar.gz (${#abi_tars[@]} device entries) to ${{ env.NEW_TAG }}..."
+          gh release upload "${{ env.NEW_TAG }}" abi-symvers.tar.gz --clobber
 
       - name: 📊 Release summary
         if: success()

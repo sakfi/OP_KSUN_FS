@@ -175,6 +175,15 @@ Configurations are maintained under [`configs/`](./configs/). Build manifests su
      <img src="assets/susfs_lkm_settings.jpg" alt="Load SUSFS LKM in KernelSU-Next Manager Settings" width="300" />
    </div>
 
+5. **ADIOS I/O Scheduler Workaround (Optional)**:
+   - OnePlus `init.rc` may override the default I/O scheduler back to `bfq` at boot. To force `adios` on all block devices at boot, create `/data/adb/boot-completed.d/force-adios.sh` (executable):
+     ```sh
+     #!/system/bin/sh
+     for q in /sys/block/*/queue/scheduler; do
+       grep -qw adios "$q" && echo adios > "$q"
+     done
+     ```
+
 ---
 
 <div align="center">
